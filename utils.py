@@ -7,12 +7,14 @@ import random
 import re
 import time
 from datetime import datetime, timedelta
-from typing import Any, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from models import Comment, Note
 
 COUNT_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*([万千kKwW]?)")
-URL_ID_PATTERN = re.compile(r"/(?:explore|discovery/item|note)/([0-9a-fA-F]{16,})")
+URL_ID_PATTERN = re.compile(
+    r"/(?:explore|discovery/item|note|search_result)/([0-9a-fA-F]{16,})"
+)
 TOKEN_PATTERN = re.compile(r"xsec_token=([^&#]+)")
 DIGITS_PATTERN = re.compile(r"\d+")
 
@@ -263,15 +265,24 @@ def normalize_comment(raw: Any, level: int = 1) -> Optional[Comment]:
 
 
 def dedupe_notes(notes: Iterable[Note]) -> List[Note]:
-    seen = set()
-    result = []
+    """De-duplicate by note id while merging fields from every channel."""
+    fields = ("title", "content", "publish_time", "url", "author", "author_id", "token", "source")
+    seen: Dict[str, Note] = {}
     for note in notes:
         key = note.note_id or note.url
-        if not key or key in seen:
+        if not key:
             continue
-        seen.add(key)
-        result.append(note)
-    return result
+        existing = seen.get(key)
+        if existing is None:
+            seen[key] = note
+            continue
+        for field_name in fields:
+            if not getattr(existing, field_name) and getattr(note, field_name):
+                setattr(existing, field_name, getattr(note, field_name))
+        for field_name in ("likes", "collects", "comments"):
+            if not getattr(existing, field_name) and getattr(note, field_name):
+                setattr(existing, field_name, getattr(note, field_name))
+    return list(seen.values())
 
 
 def chunked(items: Sequence[Any], size: int) -> Iterable[Sequence[Any]]:

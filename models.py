@@ -46,11 +46,10 @@ class Note:
 
     @property
     def detail_url(self) -> str:
-        if self.url:
-            return self.url
-        url = f"https://www.xiaohongshu.com/explore/{self.note_id}"
-        if self.token:
-            url += f"?xsec_token={self.token}&xsec_source=pc_search"
+        url = self.url or f"https://www.xiaohongshu.com/explore/{self.note_id}"
+        if self.token and "xsec_token=" not in url:
+            separator = "&" if "?" in url else "?"
+            url += f"{separator}xsec_token={self.token}&xsec_source=pc_search"
         return url
 
 

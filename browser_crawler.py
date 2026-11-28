@@ -19,6 +19,7 @@ from utils import (
     normalize_comment,
     normalize_note,
     parse_count,
+    parse_time,
     pick,
 )
 
@@ -158,9 +159,10 @@ class BrowserCrawler:
                 delay(0.4, 0.9)
                 self._check_safety()
                 packets = self._listen_packets(SEARCH_APIS, timeout=2.0)
+                # DOM links carry xsec_token; keep them ahead of API-only records.
+                notes.extend(self._notes_from_dom())
                 for packet in packets:
                     notes.extend(self._notes_from_payload(self._packet_json(packet)))
-                notes.extend(self._notes_from_dom())
                 notes = dedupe_notes(notes)
                 if limit and len(notes) >= max(limit, 40):
                     break
@@ -182,7 +184,9 @@ class BrowserCrawler:
     def _notes_from_dom(self) -> List[Note]:
         notes: List[Note] = []
         try:
-            elements = self.page.eles('css:a[href^="/explore/"],a[href^="/discovery/item/"]')
+            elements = self.page.eles(
+                'css:a[href^="/search_result/"],a[href^="/explore/"],a[href^="/discovery/item/"]'
+            )
         except Exception:  # noqa: BLE001
             return notes
         for element in elements:
@@ -228,20 +232,27 @@ class BrowserCrawler:
 
         return self._guard(f"笔记详情[{note.note_id}]", navigate) or note
 
+    def _first_text(self, *selectors: str) -> str:
+        for selector in selectors:
+            try:
+                element = self.page.ele(f"css:{selector}")
+            except Exception:  # noqa: BLE001
+                continue
+            if element:
+                text = clean_text(element.text)
+                if text:
+                    return text
+        return ""
+
     def _detail_from_dom(self, note: Note) -> None:
         try:
             if not note.title:
-                title = self.page.ele("css:#detail-title,css:.title")
-                if title:
-                    note.title = clean_text(title.text)
+                note.title = self._first_text("#detail-title", ".note-content .title")
             if not note.content:
-                desc = self.page.ele("css:#detail-desc,css:.desc")
-                if desc:
-                    note.content = clean_text(desc.text)
+                note.content = self._first_text("#detail-desc", ".desc", ".note-content")
             if not note.publish_time:
-                date = self.page.ele("css:.bottom-container .date,css:.publish-date")
-                if date:
-                    note.publish_time = clean_text(date.text)
+                raw_date = self._first_text(".bottom-container .date", ".publish-date", ".info .date")
+                note.publish_time = parse_time(raw_date)
         except Exception:  # noqa: BLE001
             return
 
@@ -267,23 +278,82 @@ class BrowserCrawler:
                         if comment:
                             collected.append(comment)
                 self._click_reply_buttons()
+                collected.extend(self._comments_from_dom())
             return self._merge_comments(collected)
 
         return self._guard(f"评论[{note.note_id}]", navigate) or []
 
     def _click_reply_buttons(self) -> None:
-        """Expand '展开回复 / 更多回复' so the sub-comment API is triggered."""
-        for label in ("展开回复", "更多回复", "查看全部回复"):
+        """Expand '展开 N 条回复 / 更多回复' to trigger the sub-comment API."""
+        try:
+            elements = self.page.eles("text:展开")
+        except Exception:  # noqa: BLE001
+            return
+        for element in elements[:15]:
             try:
-                elements = self.page.eles(f"text:{label}")
+                if "回复" not in element.text:
+                    continue
+                element.click()
+                delay(0.3, 0.7)
             except Exception:  # noqa: BLE001
                 continue
-            for element in elements[:10]:
-                try:
-                    element.click()
-                    delay(0.3, 0.7)
-                except Exception:  # noqa: BLE001
-                    continue
+
+    def _comments_from_dom(self) -> List[Comment]:
+        """Parse rendered comment cards as a fallback when the API is not emitted."""
+        result: List[Comment] = []
+        try:
+            items = self.page.eles("css:.comment-item")
+        except Exception:  # noqa: BLE001
+            return result
+        for item in items:
+            try:
+                comment_id = (item.attr("id") or "").replace("comment-", "")
+                classes = item.attr("class") or ""
+                level = 2 if "comment-item-sub" in classes else 1
+                author_el = item.ele("css:a.name")
+                author = clean_text(author_el.text) if author_el else ""
+                user_el = item.ele("css:a[data-user-id]")
+                author_id = user_el.attr("data-user-id") if user_el else ""
+                content_el = item.ele("css:.content .note-text")
+                content = clean_text(content_el.text) if content_el else ""
+                date_el = item.ele("css:.info .date")
+                time_text = ""
+                ip_text = ""
+                if date_el:
+                    spans = date_el.eles("css:span")
+                    if spans:
+                        time_text = clean_text(spans[0].text)
+                    location = date_el.ele("css:.location")
+                    ip_text = clean_text(location.text) if location else ""
+                like_el = item.ele("css:.interactions .like .count")
+                likes = parse_count(like_el.text) if like_el else 0
+                parent_id = ""
+                if level == 2:
+                    parent = item.parent()
+                    for _ in range(5):
+                        if parent is None:
+                            break
+                        parent_classes = parent.attr("class") or ""
+                        if "comment-item" in parent_classes and "comment-item-sub" not in parent_classes:
+                            parent_id = (parent.attr("id") or "").replace("comment-", "")
+                            break
+                        parent = parent.parent()
+                comment = Comment(
+                    comment_id=comment_id,
+                    parent_id=parent_id,
+                    level=level,
+                    author=author,
+                    author_id=author_id or "",
+                    time=parse_time(time_text),
+                    ip=ip_text,
+                    content=content,
+                    likes=likes,
+                )
+                if comment.comment_id or comment.content:
+                    result.append(comment)
+            except Exception:  # noqa: BLE001 - skip malformed cards
+                continue
+        return result
 
     @staticmethod
     def _merge_comments(comments: List[Comment]) -> List[Comment]:

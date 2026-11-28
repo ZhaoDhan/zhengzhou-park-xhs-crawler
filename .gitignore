@@ -7,3 +7,10 @@ output/
 .env
 config.json
 .DS_Store
+
+# local sessions and test artifacts
+xhs_profile/
+cookies.json
+config.test.json
+test_run*.log
+output/
