@@ -43,7 +43,15 @@ python main.py --headless
 python main.py --no-api
 ```
 
-首次使用浏览器通道且需要登录时，在 `config.json` 中设置 `"login_required": true`，程序会打开登录页并在登录后继续。
+> **重要**：小红书网页版目前强制登录才能搜索（未登录时接口返回 `-101 无登录信息` 并跳转到登录页）。
+> 使用浏览器通道前，必须在 `config.json` 中设置 `"login_required": true` 且保持 `headless: false`，
+> 程序会打开登录页，扫码登录后在终端按回车继续。登录状态会保存在 `user_data_dir` 中，后续可复用：
+>
+> ```json
+> { "login_required": true, "headless": false, "user_data_dir": "./xhs_profile" }
+> ```
+>
+> 如果已配置 everyinfra 接口，则无需浏览器登录。
 
 ## everyinfra 配置
 

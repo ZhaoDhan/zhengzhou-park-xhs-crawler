@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-import re
+import os
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import quote
 
@@ -34,6 +34,10 @@ class SafetyLimitError(RuntimeError):
     """Raised when Xiaohongshu shows an anti-bot challenge."""
 
 
+class LoginRequiredError(RuntimeError):
+    """Raised when the search page redirects to the Xiaohongshu login wall."""
+
+
 class BrowserCrawler:
     def __init__(self, config: Config, logger: Optional[logging.Logger] = None):
         self.config = config
@@ -59,6 +63,10 @@ class BrowserCrawler:
             options.headless(True)
         options.set_argument("--disable-blink-features=AutomationControlled")
         options.set_argument("--disable-gpu")
+        proxy = (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+                 or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy", ""))
+        if proxy:
+            options.set_argument(f"--proxy-server={proxy}")
         self.page = ChromiumPage(options)
         if self.config.login_required:
             self.log.info("请在浏览器中完成小红书登录，完成后按回车继续…")
@@ -77,9 +85,16 @@ class BrowserCrawler:
 
     def _check_safety(self) -> None:
         try:
-            text = self.page.text[:5000]
+            body = self.page.ele("tag:body")
+            text = body.text[:5000] if body else self.page.html[:5000]
         except Exception:  # noqa: BLE001
-            return
+            try:
+                text = self.page.html[:5000]
+            except Exception:  # noqa: BLE001
+                return
+        current_url = str(getattr(self.page, "url", "") or "")
+        if "website-login" in current_url or "login?" in current_url:
+            raise LoginRequiredError("小红书要求登录，请配置 login_required 后扫码登录")
         for word in SAFETY_WORDS:
             if word in text:
                 self._safety_hits += 1
@@ -111,7 +126,7 @@ class BrowserCrawler:
                 packet = self.page.listen.wait(timeout=timeout)
             except Exception:  # noqa: BLE001 - timeout is expected between packets
                 break
-            if packet is None:
+            if packet is None or isinstance(packet, bool) or not hasattr(packet, "response"):
                 break
             packets.append(packet)
         try:
