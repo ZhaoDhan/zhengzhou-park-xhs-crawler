@@ -157,7 +157,16 @@ class Pipeline:
                     # de-duplication at merge time handles any overlap.
                     relevant = notes[:self.config.note_limit] if self.config.note_limit else notes
 
+                    consecutive_blocks = 0
                     for note_index, note in enumerate(relevant, start=1):
+                        # After several consecutive blocks the account is
+                        # rate-limited globally; keep hammering just wastes the
+                        # whole batch. Back off before continuing.
+                        if consecutive_blocks >= 3:
+                            pause = self.config.cooldown_seconds * 5
+                            self.log.warning("连续 %d 篇被限流，暂停 %.0f 秒", consecutive_blocks, pause)
+                            delay(pause, pause + 10)
+                            consecutive_blocks = 0
                         try:
                             note = self._detail(note)
                             note.comments_data = self._comments(note)
@@ -171,9 +180,12 @@ class Pipeline:
                             self.log.info("  笔记 %d/%d %s：%d 条评论",
                                           note_index, len(relevant), note.note_id,
                                           len(note.comments_data))
+                            consecutive_blocks = 0
                             delay(self.config.delay_min, self.config.delay_max)
                         except Exception as exc:  # noqa: BLE001 - per-note isolation
                             self.stats["failed"] += 1
+                            if "安全限制" in str(exc) or "限流" in str(exc):
+                                consecutive_blocks += 1
                             self.log.warning("  笔记 %s 采集失败：%s", note.note_id, exc)
                     if progress is not None:
                         progress.mark_done(park.row, f"{len(relevant)} notes")

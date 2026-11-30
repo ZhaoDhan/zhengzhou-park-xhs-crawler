@@ -28,7 +28,10 @@ NOTE_URL = "https://www.xiaohongshu.com/explore/{note_id}"
 SEARCH_APIS = ("api/sns/web/v1/search/notes", "search/notes", "fe_api/burdock/search")
 FEED_APIS = ("api/sns/web/v1/feed", "api/sns/web/v1/note", "fe_api/burdock/v2/note")
 COMMENT_APIS = ("comment/page", "comment/sub/page", "burdock/v2/comments")
-SAFETY_WORDS = ("安全验证", "访问频繁", "验证码", "滑动验证", "异常请求", "请稍后重试", "操作频繁")
+SAFETY_WORDS = (
+    "安全验证", "访问频繁", "验证码", "滑动验证", "异常请求", "请稍后重试",
+    "操作频繁", "安全限制", "检测到异常访问", "300013", "本次访问已被限制",
+)
 
 
 class SafetyLimitError(RuntimeError):
@@ -99,13 +102,18 @@ class BrowserCrawler:
                 text = self.page.html[:5000]
             except Exception:  # noqa: BLE001
                 return
+        # The same website-login/error page is used for BOTH "not logged in"
+        # and "rate-limited". Check the body first: a real login wall asks for
+        # QR login, while a block shows 安全限制 / 300013. Misclassifying a
+        # block as a login failure would skip every note in the batch.
+        blocked = next((word for word in SAFETY_WORDS if word in text), None)
+        if blocked:
+            self._safety_hits += 1
+            raise SafetyLimitError(f"检测到安全限制（{blocked}），需要暂停")
+
         current_url = str(getattr(self.page, "url", "") or "")
         if "website-login" in current_url or "login?" in current_url:
             raise LoginRequiredError("小红书要求登录，请配置 login_required 后扫码登录")
-        for word in SAFETY_WORDS:
-            if word in text:
-                self._safety_hits += 1
-                raise SafetyLimitError(f"检测到安全限制（{word}），需要暂停")
 
     def _guard(self, action: str, func):
         """Run a browser action, recovering from anti-bot blocks and disconnects."""
@@ -117,9 +125,10 @@ class BrowserCrawler:
             except SafetyLimitError as exc:
                 if attempt >= self.config.max_retries:
                     raise
-                self.log.warning("%s 触发风控：%s，暂停 %.0f 秒后重试", action, exc,
-                                 self.config.cooldown_seconds)
-                delay(self.config.cooldown_seconds, self.config.cooldown_seconds + 5)
+                # Escalate cooldown: repeated blocks need a longer rest.
+                cooldown = self.config.cooldown_seconds * (2 ** attempt)
+                self.log.warning("%s 触发风控：%s，暂停 %.0f 秒后重试", action, exc, cooldown)
+                delay(cooldown, cooldown + 5)
             except Exception as exc:  # noqa: BLE001 - reconnect on browser death
                 if not is_disconnect(exc) or attempt >= self.config.max_retries:
                     raise
