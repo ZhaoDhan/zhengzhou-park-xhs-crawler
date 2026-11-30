@@ -39,6 +39,12 @@ class LoginRequiredError(RuntimeError):
     """Raised when the search page redirects to the Xiaohongshu login wall."""
 
 
+def is_disconnect(exc: Exception) -> bool:
+    """Detect DrissionPage's 'connection lost' style errors."""
+    text = str(exc)
+    return "连接已断开" in text or "Target closed" in text or "Browser closed" in text
+
+
 class BrowserCrawler:
     def __init__(self, config: Config, logger: Optional[logging.Logger] = None):
         self.config = config
@@ -102,16 +108,29 @@ class BrowserCrawler:
                 raise SafetyLimitError(f"检测到安全限制（{word}），需要暂停")
 
     def _guard(self, action: str, func):
-        """Run a browser action with cooldown and retries on anti-bot blocks."""
+        """Run a browser action, recovering from anti-bot blocks and disconnects."""
         for attempt in range(self.config.max_retries + 1):
             try:
                 return func()
+            except LoginRequiredError:
+                raise
             except SafetyLimitError as exc:
                 if attempt >= self.config.max_retries:
                     raise
                 self.log.warning("%s 触发风控：%s，暂停 %.0f 秒后重试", action, exc,
                                  self.config.cooldown_seconds)
                 delay(self.config.cooldown_seconds, self.config.cooldown_seconds + 5)
+            except Exception as exc:  # noqa: BLE001 - reconnect on browser death
+                if not is_disconnect(exc) or attempt >= self.config.max_retries:
+                    raise
+                self.log.warning("%s 浏览器连接断开，重开后重试（%d/%d）",
+                                 action, attempt + 1, self.config.max_retries)
+                try:
+                    self.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                delay(3, 6)
+                self._open_browser()
         return None
 
     def _listen_packets(self, patterns: Sequence[str], timeout: float = 4.0) -> List[Any]:
@@ -253,6 +272,20 @@ class BrowserCrawler:
             if not note.publish_time:
                 raw_date = self._first_text(".bottom-container .date", ".publish-date", ".info .date")
                 note.publish_time = parse_time(raw_date)
+
+            # Interaction counts live in the note footer, not in the feed API.
+            # Clicking like/collect would mutate state, so read text only.
+            if not note.likes:
+                counts = self.page.eles("css:.like-wrapper .count")
+                if counts:
+                    note.likes = parse_count(counts[0].text)
+            if not note.collects:
+                counts = self.page.eles("css:.collect-wrapper .count")
+                if counts:
+                    note.collects = parse_count(counts[0].text)
+            if not note.comments:
+                total = self._first_text(".comments-container .total")
+                note.comments = parse_count(total)
         except Exception:  # noqa: BLE001
             return
 
@@ -338,6 +371,8 @@ class BrowserCrawler:
                             parent_id = (parent.attr("id") or "").replace("comment-", "")
                             break
                         parent = parent.parent()
+                if not content and (author or ip_text):
+                    content = "[图片或表情评论]"
                 comment = Comment(
                     comment_id=comment_id,
                     parent_id=parent_id,

@@ -20,3 +20,5 @@ output/
 # batch temp payloads
 _batch*.json
 _push_payload.json
+
+_recrawl_one.py

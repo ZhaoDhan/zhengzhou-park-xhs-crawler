@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterator, List, Optional
 
 from batch import Progress, read_plan
-from browser_crawler import BrowserCrawler
+from browser_crawler import BrowserCrawler, is_disconnect
 from config import Config
 from csv_writer import CsvWriter
 from everyinfra_client import EveryInfraClient
@@ -182,6 +182,15 @@ class Pipeline:
                     self.log.warning("公园 %s 采集失败：%s", park.name, exc)
                     if progress is not None:
                         progress.mark_failed(park.row, str(exc))
+                    # A dead browser would fail every remaining park. Recreate it
+                    # so the rest of the batch can still proceed.
+                    if self.browser is not None and is_disconnect(exc):
+                        self.log.warning("浏览器已断开，重建后继续后续公园")
+                        try:
+                            self.browser.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        self.browser = None
         finally:
             writer.close()
             if self.browser is not None:
