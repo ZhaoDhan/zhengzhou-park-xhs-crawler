@@ -117,7 +117,7 @@ class Progress:
 
 def merge_csv(input_dir: str, output_path: str) -> Tuple[int, int]:
     """Merge all batch CSVs into one, keeping the first row per (note_id, comment_id)."""
-    seen: Set[Tuple[str, str]] = set()
+    seen: Set[Tuple[str, ...]] = set()
     kept = 0
     skipped = 0
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
@@ -130,7 +130,15 @@ def merge_csv(input_dir: str, output_path: str) -> Tuple[int, int]:
             path = os.path.join(input_dir, name)
             with open(path, "r", encoding="utf-8-sig", newline="") as handle:
                 for row in csv.DictReader(handle):
-                    key = (row.get("笔记ID", ""), row.get("评论ID", ""))
+                    note_id = row.get("笔记ID", "")
+                    comment_id = row.get("评论ID", "")
+                    if comment_id:
+                        key = (note_id, comment_id)
+                    else:
+                        # Placeholder/image-only rows have no comment id. Use the
+                        # full row as key so distinct comments are not dropped.
+                        key = (note_id, "", row.get("评论内容", ""),
+                               row.get("评论人", ""), row.get("评论时间", ""))
                     if key in seen:
                         skipped += 1
                         continue
