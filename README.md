@@ -75,6 +75,28 @@ python main.py --no-api
 
 返回体兼容常见的 `data.items` / `data.notes` / `data.list` / `data.comments` 等包裹形式，字段别名在 `utils.normalize_note` 和 `utils.normalize_comment` 中集中处理；如果实际接口字段不同，调整这两处即可。未配置接口时自动只用浏览器。
 
+## 分批采集（推荐）
+
+97 个公园建议分 17 批跑，每批 6 个，按「名称独特性 → 区县」排序，独特的先采、易混淆的后采。批次计划按 Excel 行号定位，不受表格增删行影响。
+
+```bash
+# 1. 生成批次计划（只做一次）
+python main.py --plan --batch-size 6
+
+# 2. 逐批采集，随时可中断；重跑同一批会跳过已完成的公园
+python main.py --batch 1 --note-limit 15 --headless --no-api
+python main.py --batch 2 --note-limit 15 --headless --no-api
+# ...
+
+# 3. 全部跑完后合并为总表，并按 (笔记ID, 评论ID) 去重
+python main.py --merge
+```
+
+- 每批输出 `output/batch_01.csv` … `batch_17.csv`，合并结果 `output/郑州公园小红书笔记评论.csv`。
+- 进度记录在 `output/progress.json`，按公园行号追踪；中断后重跑同一批不会重复采集。
+- **不要用 `--note-start` 续跑**：小红书搜索排序每次都变，按位置续跑会采到不同笔记。去重交给 `--merge`。
+- 建议每批之间间隔数小时，降低触发风控的概率。
+
 ## 输出
 
 CSV 位于 `output/郑州公园小红书笔记评论.csv`，UTF-8 BOM 编码，可直接在 Excel 打开。每条评论一行，笔记信息重复填充；没有评论的笔记也保留一行。

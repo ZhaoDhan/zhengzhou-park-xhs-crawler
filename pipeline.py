@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime
 from typing import Any, Dict, Iterator, List, Optional
 
+from batch import Progress, read_plan
 from browser_crawler import BrowserCrawler
 from config import Config
 from csv_writer import CsvWriter
@@ -101,28 +103,59 @@ class Pipeline:
                 "数据来源": note.source,
             }
 
-    def run(self, parks: Optional[List[Park]] = None) -> str:
-        if parks is None:
-            parks = load_parks(self.config.excel_path)
-        start = max(1, self.config.park_start)
-        end = len(parks) + 1
-        if self.config.park_limit:
-            end = min(end, start + self.config.park_limit)
-        selected = parks[start - 1:end - 1]
-        self.stats["parks"] = len(selected)
+    def run(
+        self,
+        parks: Optional[List[Park]] = None,
+        batch_index: int = 0,
+        plan_path: str = "",
+    ) -> str:
+        """Run one batch (or a plain range) with resume support.
 
-        output_path = self.config.output_dir.rstrip("/\\") + "/" + self.config.output_name
+        batch_index > 0 loads that batch from plan_path; parks are then matched
+        by their stable Excel row number. Each batch writes its own CSV so
+        restarting never duplicates previously written rows.
+        """
+        progress: Optional[Progress] = None
+        if batch_index > 0 and plan_path:
+            plan = read_plan(plan_path)
+            batch = next((b for b in plan if b["index"] == batch_index), None)
+            if batch is None:
+                raise ValueError(f"批次 {batch_index} 不存在，请检查 {plan_path}")
+            all_parks = {p.row: p for p in load_parks(self.config.excel_path)}
+            selected = [all_parks[item["row"]] for item in batch["parks"]
+                        if item["row"] in all_parks]
+            progress_path = os.path.join(
+                self.config.output_dir, "progress.json"
+            )
+            progress = Progress(progress_path, self.log)
+            output_name = f"batch_{batch_index:02d}.csv"
+        else:
+            if parks is None:
+                parks = load_parks(self.config.excel_path)
+            start = max(1, self.config.park_start)
+            end = len(parks) + 1
+            if self.config.park_limit:
+                end = min(end, start + self.config.park_limit)
+            selected = parks[start - 1:end - 1]
+            output_name = self.config.output_name
+
+        self.stats["parks"] = len(selected)
+        output_path = os.path.join(self.config.output_dir, output_name)
         writer = CsvWriter(output_path)
         self.log.info("开始采集：%d 个公园，输出 %s", len(selected), output_path)
 
         try:
             for position, park in enumerate(selected, start=1):
+                if progress is not None and progress.is_done(park.row):
+                    self.log.info("[%d/%d] %s 已完成，跳过", position, len(selected), park.name)
+                    continue
                 self.log.info("[%d/%d] %s（%s）", position, len(selected), park.name, park.keyword)
                 try:
                     notes = self._search(park.keyword)
-                    relevant = notes[self.config.note_start - 1:]
-                    if self.config.note_limit:
-                        relevant = relevant[:self.config.note_limit]
+                    # Search ranking is not stable between runs, so do NOT use
+                    # note_start to resume. Take the first N relevant notes;
+                    # de-duplication at merge time handles any overlap.
+                    relevant = notes[:self.config.note_limit] if self.config.note_limit else notes
 
                     for note_index, note in enumerate(relevant, start=1):
                         try:
@@ -142,9 +175,13 @@ class Pipeline:
                         except Exception as exc:  # noqa: BLE001 - per-note isolation
                             self.stats["failed"] += 1
                             self.log.warning("  笔记 %s 采集失败：%s", note.note_id, exc)
+                    if progress is not None:
+                        progress.mark_done(park.row, f"{len(relevant)} notes")
                 except Exception as exc:  # noqa: BLE001 - per-park isolation
                     self.stats["failed"] += 1
                     self.log.warning("公园 %s 采集失败：%s", park.name, exc)
+                    if progress is not None:
+                        progress.mark_failed(park.row, str(exc))
         finally:
             writer.close()
             if self.browser is not None:

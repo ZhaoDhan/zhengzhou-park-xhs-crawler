@@ -16,3 +16,7 @@ test_run*.log
 output/
 
 .workbuddy/
+
+# batch temp payloads
+_batch*.json
+_push_payload.json
