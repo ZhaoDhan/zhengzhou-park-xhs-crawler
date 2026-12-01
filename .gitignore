@@ -2,23 +2,26 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-output/
 *.log
 .env
 config.json
 .DS_Store
 
-# local sessions and test artifacts
+# local sessions and credentials
 xhs_profile/
 cookies.json
 config.test.json
-test_run*.log
-output/
+
+# generated batch data: keep plan/progress/CSV for handoff, ignore rest
+output/*
+!output/batch_plan.json
+!output/progress.json
+!output/batch_*.csv
+!output/郑州公园小红书笔记评论.csv
 
 .workbuddy/
 
-# batch temp payloads
+# temp payloads
 _batch*.json
 _push_payload.json
-
 _recrawl_one.py
