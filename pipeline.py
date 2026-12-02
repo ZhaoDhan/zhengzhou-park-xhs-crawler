@@ -121,9 +121,18 @@ class Pipeline:
             batch = next((b for b in plan if b["index"] == batch_index), None)
             if batch is None:
                 raise ValueError(f"批次 {batch_index} 不存在，请检查 {plan_path}")
-            all_parks = {p.row: p for p in load_parks(self.config.excel_path)}
-            selected = [all_parks[item["row"]] for item in batch["parks"]
-                        if item["row"] in all_parks]
+            # Build parks directly from the plan so batch runs do NOT need the
+            # original Excel workbook (which only exists on the author's PC).
+            selected = [
+                Park(
+                    row=item["row"],
+                    seq=item.get("seq", ""),
+                    name=item["name"],
+                    district=item.get("district", ""),
+                    keyword_override=item.get("keyword", ""),
+                )
+                for item in batch["parks"]
+            ]
             progress_path = os.path.join(
                 self.config.output_dir, "progress.json"
             )

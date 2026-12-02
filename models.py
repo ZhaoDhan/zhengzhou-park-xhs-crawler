@@ -13,10 +13,13 @@ class Park:
     name: str
     district: str = ""
     address: str = ""
+    keyword_override: str = ""
 
     @property
     def keyword(self) -> str:
         """A more specific search term avoids collisions for generic park names."""
+        if self.keyword_override:
+            return self.keyword_override
         if self.district and self.name in GENERIC_NAMES:
             return f"{self.district}{self.name}"
         return self.name
