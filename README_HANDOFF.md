@@ -6,10 +6,10 @@
 ## 一、当前进度（截至 2026-12-02）
 
 - 共 97 个公园，分成 **17 批**，每批 6 个（最后一批 1 个）。
-- **已完成 5 批，30 个公园**：批次 1–5。
-- **待跑：批次 6–17，共 12 批、67 个公园**。
+- **已完成 6 批，36 个公园**：批次 1–6。
+- **待跑：批次 7–17，共 11 批、61 个公园**。
 
-已完成公园清单（30 个）：
+已完成公园清单（36 个）：
 
 ```
 郑州市人民公园、郑州市绿城广场、英开体育公园、郑州华侨城街角公园、
@@ -21,7 +21,9 @@
 郑州雨园、金水环岛公园、郑州高铁公园、郑州之林、
 郑东新区双河公园、郑州龙湖公园、
 龙湖东运河公园、郑州国家森林公园、新发展体育东运河公园、
-郑东新区市民体育公园、龙湖外环公园、郑东新区湿地公园
+郑东新区市民体育公园、龙湖外环公园、郑东新区湿地公园、
+祭伯城遗址公园、熊儿河滨河公园、郑州商都国家考古遗址公园、
+郑州市世纪公园、西吴河科普公园、八郎寨遗址公园
 ```
 
 ## 二、环境准备（在新的电脑上）
@@ -66,7 +68,7 @@ python -m pip install -r requirements.txt
 >    不会读你改过的 `config.json`。**必须带**：
 >
 >    ```bash
->    python main.py --config config.json --batch 6 --note-limit 15 --no-api
+>    python main.py --config config.json --batch 7 --note-limit 15 --no-api
 >    ```
 >
 > 4. 扫码完成后才能在终端按回车；登录态保存在 `user_data_dir` 指定的目录。
@@ -89,11 +91,11 @@ python main.py --plan --batch-size 6
 
 会生成 `output/batch_plan.json`。**这个文件必须和原作者的一致**，否则批次编号对不上。如果新电脑上生成的批次顺序不同，请直接使用原仓库 `output/` 里的版本（见下方"数据文件"）。
 
-### 2. 从第 6 批开始逐批跑
+### 2. 从第 7 批开始逐批跑
 
 ```bash
-python main.py --batch 6 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
 python main.py --batch 7 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
+python main.py --batch 8 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
 # ... 直到 17
 ```
 
@@ -104,7 +106,7 @@ python main.py --batch 7 --note-limit 15 --headless --no-api --delay-min 2 --del
   曾经连跑 3 批（间隔仅 14 分钟和 2.7 小时）后触发风控，隔 11 小时仍未解除。
   **风控是账号累计的，单靠短间隔休息不够，关键是每天限量。**
 - 中断后重跑同一批，会**自动跳过已完成的公园**（进度在 `output/progress.json`）。
-- 每批输出独立文件 `output/batch_06.csv` … `batch_17.csv`。
+- 每批输出独立文件 `output/batch_07.csv` … `batch_17.csv`。
 - 参数 `--no-api` 表示只用浏览器，不用 everyinfra 接口。
 - 如果触发 300012/300013 安全限制，程序会自动退避；连续被拦就**停至少 4 小时或换网络**
   （换 IP 比干等有效，家庭宽带重新拨号或手机热点都可能换 IP）。
@@ -127,10 +129,10 @@ python main.py --merge
 | ------------------------------- | -------------------- |
 | `batch_plan.json`               | 17 批的公园清单和顺序，**不要改** |
 | `progress.json`                 | 每个公园的完成状态，采集时自动更新    |
-| `batch_01.csv` ~ `batch_05.csv` | 已完成的 5 批数据           |
-| `郑州公园小红书笔记评论.csv`               | 前 5 批合并总表（2447 行）    |
+| `batch_01.csv` ~ `batch_06.csv` | 已完成的 6 批数据           |
+| `郑州公园小红书笔记评论.csv`               | 前 6 批合并总表（2850 行）    |
 
-**跑完后，把新生成的 `batch_06.csv` … `batch_17.csv` 发回给原作者即可**，原作者会合并进总表。不需要发 `progress.json` 或登录态。
+**跑完后，把新生成的 `batch_07.csv` … `batch_17.csv` 发回给原作者即可**，原作者会合并进总表。不需要发 `progress.json` 或登录态。
 
 如果你想自己先看结果，运行 `python main.py --merge` 即可，但注意你本地只有部分批次，合并结果是不完整的。
 
