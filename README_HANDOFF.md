@@ -3,13 +3,13 @@
 > 这份文档用于**换电脑、换账号继续采集**。  
 > 拿到本仓库后，按下面步骤操作即可接着跑；跑完把 CSV 发回给原作者合并。
 
-## 一、当前进度（截至 2026-12-05）
+## 一、当前进度（截至 2026-12-06）
 
 - 共 97 个公园，分成 **17 批**，每批 6 个（最后一批 1 个）。
-- **已完成 60 个公园**：批次 1–10 全部完成。
-- **待跑：批次 11–17，共 7 批、37 个公园**。
+- **已完成 66 个公园**：批次 1–11 全部完成。
+- **待跑：批次 12–17，共 6 批、31 个公园**。
 
-已完成公园清单（60 个）：
+已完成公园清单（66 个）：
 
 ```
 郑州市人民公园、郑州市绿城广场、英开体育公园、郑州华侨城街角公园、
@@ -29,7 +29,8 @@
 惠济体育公园、碧源月湖公园、惠济桥遗址公园、郑州黄河文化公园、
 郑州黄河国家湿地公园、贾鲁河滨河公园、
 法治文化公园、南环公园、云秀公园、康师傅公园、七彩公园、双秀公园、
-净秀公园、嵩岳公园、绿谷公园、天健湖公园、锦和公园、梧桐公园
+净秀公园、嵩岳公园、绿谷公园、天健湖公园、锦和公园、梧桐公园、
+莲花公园、长江公园、云麓公园、紫荆山公园、文博公园、龙子湖公园
 ```
 
 ## 二、环境准备（在新的电脑上）
@@ -78,7 +79,7 @@ python -m pip install -r requirements.txt
 >    不会读你改过的 `config.json`。**必须带**：
 >
 >    ```bash
->    python main.py --config config.json --batch 11 --note-limit 15 --no-api
+>    python main.py --config config.json --batch 12 --note-limit 15 --no-api
 >    ```
 >
 > 4. 扫码完成后才能在终端按回车；登录态保存在 `user_data_dir` 指定的目录。
@@ -102,15 +103,15 @@ python -m pip install -r requirements.txt
 仓库里已有 `output/batch_plan.json`，**直接用，不要重新生成**。
 `--plan` 命令需要原始 Excel，对方电脑上没有，也无需运行。
 
-### 2. 从第 11 批开始逐批跑
+### 2. 从第 12 批开始逐批跑
 
 ```bash
-python main.py --config config.json --batch 11 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
 python main.py --config config.json --batch 12 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
+python main.py --config config.json --batch 13 --note-limit 15 --headless --no-api --delay-min 2 --delay-max 4
 # ... 直到 17
 ```
 
-> 批次 1–10 已全部完成，直接从第 11 批开始即可。
+> 批次 1–11 已全部完成，直接从第 12 批开始即可。
 > 不要删除 `output/` 下的任何 CSV 或 `progress.json`。
 
 要点：
@@ -120,7 +121,7 @@ python main.py --config config.json --batch 12 --note-limit 15 --headless --no-a
   曾经连跑 3 批（间隔仅 14 分钟和 2.7 小时）后触发风控，隔 11 小时仍未解除。
   **风控是账号累计的，单靠短间隔休息不够，关键是每天限量。**
 - 中断后重跑同一批，会**自动跳过已完成的公园**（进度在 `output/progress.json`）。
-- 每批输出独立文件 `output/batch_11.csv` … `batch_17.csv`。
+- 每批输出独立文件 `output/batch_12.csv` … `batch_17.csv`。
 - 参数 `--no-api` 表示只用浏览器，不用 everyinfra 接口。
 - 如果触发 300012/300013 安全限制，程序会自动退避；连续被拦就**停至少 4 小时或换网络**
   （换 IP 比干等有效，家庭宽带重新拨号或手机热点都可能换 IP）。
@@ -144,9 +145,9 @@ python main.py --merge
 | `batch_plan.json`               | 17 批的公园清单和顺序，**不要改** |
 | `progress.json`                 | 每个公园的完成状态，采集时自动更新    |
 | `batch_01.csv` ~ `batch_08.csv` | 已完成的数据（批次 1–8 全部） |
-| `郑州公园小红书笔记评论.csv`               | 合并总表（4509 行）    |
+| `郑州公园小红书笔记评论.csv`               | 合并总表（4930 行）    |
 
-**跑完后，把新生成的 `batch_11.csv` … `batch_17.csv` 发回给原作者即可**，原作者会合并进总表。不需要发 `progress.json` 或登录态。
+**跑完后，把新生成的 `batch_12.csv` … `batch_17.csv` 发回给原作者即可**，原作者会合并进总表。不需要发 `progress.json` 或登录态。
 
 如果你想自己先看结果，运行 `python main.py --merge` 即可，但注意你本地只有部分批次，合并结果是不完整的。
 
